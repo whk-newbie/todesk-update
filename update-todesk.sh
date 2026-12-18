@@ -7,7 +7,7 @@
 #
 # 用法:
 #   ./update-todesk.sh                          # 自动探测官网最新通用 amd64 版
-#   ./update-todesk.sh -v 5.2.4.0               # 下载指定版本的通用 amd64 deb
+#   ./update-todesk.sh -v 5.2.5.0               # 下载指定版本的通用 amd64 deb
 #   ./update-todesk.sh -d ~/Downloads/xxx.deb   # 使用本地 deb
 #   ./update-todesk.sh -d ~/Downloads/xxx-uos-amd64.deb --allow-variant
 #
@@ -54,7 +54,7 @@ update-todesk.sh — 用官方 .deb 重新打包并更新 Arch/Manjaro 上的 To
 
 用法:
   ./update-todesk.sh                          自动探测官网最新通用 amd64 版
-  ./update-todesk.sh -v 5.2.4.0               下载指定版本的通用 amd64 deb
+  ./update-todesk.sh -v 5.2.5.0               下载指定版本的通用 amd64 deb
   ./update-todesk.sh -d ~/Downloads/xxx.deb   使用本地 deb
 
 选项:
@@ -262,8 +262,8 @@ pkgrel=1
 pkgdesc="Remote control and team work"
 arch=('x86_64')
 url="https://www.todesk.com/"
-license=('custom')
-depends=('gtk3' 'libappindicator-gtk3' 'noto-fonts-cjk')
+license=('LicenseRef-proprietary')
+depends=('gtk3' 'libappindicator-gtk3' 'noto-fonts-cjk' 'nss' 'libpulse')
 makedepends=('tar')
 provides=('todesk')
 conflicts=('todesk')

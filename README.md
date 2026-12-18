@@ -4,7 +4,7 @@
 
 ## 为什么需要它
 
-- AUR 的 `todesk-bin` 通常落后于官网（例如 AUR 4.9.8.1 vs 官网 5.2.4.0）。
+- AUR 的 `todesk-bin` 通常落后于官网（例如 AUR 5.2.4.0 vs 官网 5.2.5.0）。
 - 官网下载现在接入了腾讯验证码，`makepkg` 自动下载可能拿到 JS 校验页，导致校验失败。
 - 直接把 deb 解压覆盖到 `/opt/todesk` 会让 pacman 的文件数据库和实际文件不一致，后续更新容易冲突。
 
@@ -19,16 +19,16 @@ chmod +x update-todesk.sh
 ./update-todesk.sh
 
 # 下载并安装指定版本
-./update-todesk.sh -v 5.2.4.0
+./update-todesk.sh -v 5.2.5.0
 
 # 使用已经下载好的 deb
-./update-todesk.sh -d ~/Downloads/todesk-v5.2.4.0-amd64.deb
+./update-todesk.sh -d ~/Downloads/todesk-v5.2.5.0-amd64.deb
 
 # 强制使用 UOS/麒麟等专用版（不推荐，兼容性自负）
-./update-todesk.sh -d ~/Downloads/todesk-v5.2.4.0-uos-amd64.deb --allow-variant
+./update-todesk.sh -d ~/Downloads/todesk-v5.2.5.0-uos-amd64.deb --allow-variant
 
 # AUR 的 package() 与新版 deb 目录结构不兼容时
-./update-todesk.sh --repack -d ~/Downloads/todesk-v5.2.4.0-amd64.deb
+./update-todesk.sh --repack -d ~/Downloads/todesk-v5.2.5.0-amd64.deb
 ```
 
 其他选项：
@@ -56,6 +56,13 @@ chmod +x update-todesk.sh
 ```bash
 TODESK_UPDATE_WORKDIR=/path/to/work ./update-todesk.sh -d ~/Downloads/xxx.deb
 ```
+
+## 依赖
+
+- **AUR [`todesk-bin`](https://aur.archlinux.org/packages/todesk-bin)**：脚本每次运行都会 clone/fetch 它的 `PKGBUILD`（以及 `todesk.install`），并在其基础上修改 `pkgver`、`source_x86_64`、`sha256sums_x86_64`；`--repack` 也会先同步该仓库（拉取失败时使用本地缓存）。本仓库不内置也不分发 `todesk-bin` 的 PKGBUILD 或 ToDesk 的二进制/deb。
+- **构建工具**：`base-devel`（`makepkg`、`fakeroot`）、`pacman`、`git`、`curl`、`wget`、`tar`。
+- **打包依赖**（随 `PKGBUILD` 声明并安装）：`gtk3`、`libappindicator-gtk3`、`noto-fonts-cjk`、`nss`、`libpulse`。
+- **运行时**：需要联网访问 AUR 与官网页面 / `https://dl.todesk.com`；`wayland-watcher` 依赖 `todesk-bin` 安装的 `/opt/todesk/bin/ToDesk_Session` 和 `todeskd.service`。
 
 ## 附带：Wayland 被控卡 100% 的 watcher（`wayland-watcher/`）
 
