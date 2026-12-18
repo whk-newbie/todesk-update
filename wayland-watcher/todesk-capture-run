@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# 抓取一次 ToDesk 被控失败过程的证据（只读）
+# 用法: bash todesk-capture-run [秒数，默认 120]
+set -uo pipefail
+DUR="${1:-120}"
+OUT="$HOME/todesk-capture"
+mkdir -p "$OUT"
+
+SVC_PID="$(pgrep -x ToDesk_Service | head -n1)"
+{
+  echo "采集时间: $(date)"
+  echo "ToDesk_Service PID: ${SVC_PID:-not-running}"
+} > "$OUT/summary.txt"
+: > "$OUT/procs.txt"
+
+# 1) session bus 全量抓取（事后 grep portal 相关调用，避免 match rule 前缀匹配问题）
+timeout "$DUR" dbus-monitor --session > "$OUT/portal-dbus.txt" 2>&1 &
+P1=$!
+# 2) todeskd 服务日志
+timeout "$DUR" journalctl -u todeskd.service -f > "$OUT/todeskd-live.txt" 2>&1 &
+P2=$!
+
+# 3) 高频采样 ToDesk / runuser 进程树（每次 0.1s）
+(
+  END=$((SECONDS + DUR))
+  while (( SECONDS < END )); do
+    snap=$(ps -eo pid,ppid,user,args 2>/dev/null | grep -Ei 'runuser|todesk' | grep -v -Ei 'grep|todesk-capture-run' || true)
+    if [[ -n "$snap" ]]; then
+      printf '%s\n%s\n---\n' "$(date +%H:%M:%S.%3N)" "$snap" >> "$OUT/procs.txt"
+    fi
+    sleep 0.1
+  done
+) &
+P3=$!
+
+wait "$P1" "$P2" "$P3" 2>/dev/null
+echo "采集完成: $OUT"
+ls -la "$OUT"

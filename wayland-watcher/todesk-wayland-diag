@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# ToDesk Wayland 被控故障诊断（只读，不做任何修改）
+# 用法: bash todesk-wayland-diag [时间窗口，默认 15min]
+set -uo pipefail
+WINDOW="${1:-15min}"
+
+echo "===== 时间 ====="
+date
+echo
+echo "===== 当前会话环境 ====="
+printf 'XDG_SESSION_TYPE=%s\nWAYLAND_DISPLAY=%s\nDISPLAY=%s\nXDG_CURRENT_DESKTOP=%s\n' \
+  "${XDG_SESSION_TYPE:-unset}" "${WAYLAND_DISPLAY:-unset}" "${DISPLAY:-unset}" "${XDG_CURRENT_DESKTOP:-unset}"
+echo
+echo "===== 软件版本 ====="
+pacman -Q xdg-desktop-portal xdg-desktop-portal-gnome pipewire wireplumber gnome-shell 2>&1
+echo
+echo "===== ToDesk 进程 ====="
+pgrep -af 'ToDesk|todesk' || echo "(没有 ToDesk 进程)"
+echo
+echo "===== ToDesk 客户端环境变量 ====="
+for pid in $(pgrep -x ToDesk); do
+    echo "--- PID $pid ---"
+    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null \
+      | grep -E '^(XDG_SESSION_TYPE|WAYLAND_DISPLAY|DISPLAY|XDG_CURRENT_DESKTOP|DBUS_SESSION_BUS_ADDRESS|GTK_A11Y|AT_SPI_BUS_ADDRESS)=' \
+      || echo "(读取失败)"
+done
+echo
+echo "===== 动态库链接检查 ====="
+for b in /opt/todesk/bin/ToDesk /opt/todesk/bin/ToDesk_Session /opt/todesk/bin/ToDesk_Service; do
+    [ -f "$b" ] || continue
+    echo "--- $b ---"
+    ldd "$b" 2>&1 | grep -Ei 'pipewire|wayland|portal|not found|not a dynamic' || echo "(无相关/无异常)"
+done
+echo
+echo "===== 二进制 portal/PipeWire 符号 ====="
+for b in /opt/todesk/bin/ToDesk /opt/todesk/bin/ToDesk_Session; do
+    [ -f "$b" ] || continue
+    echo "--- $b ---"
+    strings -a -n 8 "$b" 2>/dev/null | grep -m 10 -E 'org\.freedesktop\.portal|ScreenCast|OpenPipeWireRemote|RemoteDesktop' \
+      || echo "(无匹配)"
+done
+echo
+echo "===== portal-gnome 服务状态 ====="
+systemctl --user status xdg-desktop-portal-gnome.service --no-pager -l 2>&1 | head -30
+echo
+echo "===== xdg-desktop-portal-gnome 日志（最近 $WINDOW）====="
+journalctl --user -u xdg-desktop-portal-gnome.service --since "-$WINDOW" --no-pager 2>&1 | tail -120
+echo
+echo "===== xdg-desktop-portal 日志（最近 $WINDOW）====="
+journalctl --user -u xdg-desktop-portal.service --since "-$WINDOW" --no-pager 2>&1 | tail -80
+echo
+echo "===== todeskd 日志（最近 $WINDOW）====="
+journalctl -u todeskd.service --since "-$WINDOW" --no-pager 2>&1 | tail -120
+echo
+echo "===== 完成 ====="

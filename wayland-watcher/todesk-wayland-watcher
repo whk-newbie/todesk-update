@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# ToDesk Wayland 被控辅助 watcher。
+#
+# 背景：ToDesk_Service 是 system.slice 里的 root 服务，它通过 runuser 启动
+# ToDesk_Session 时，helper 属于系统服务上下文，无法完成 XDG Desktop Portal
+# 的 ScreenCast 授权（日志表现为 helper 秒退、远端卡 100%）。
+# 手动在用户会话里启动同一个 helper 则可以正常建立采集。
+#
+# 本脚本监听 todeskd 的 runuser 会话日志，在每次服务尝试建立视频会话时，
+# 以用户会话环境启动一个 helper，从而完成门户授权和 PipeWire 采集。
+#
+# 可用环境变量覆盖：
+#   TODESK_HELPER      helper 路径（默认 /opt/todesk/bin/ToDesk_Session）
+#   TODESK_LOCAL_PORT  helper 本地端口（默认 35600）
+#   WAYLAND_DISPLAY    Wayland 显示名（默认 wayland-0）
+set -u
+
+USER_NAME=$(id -un)
+UID_NUM=$(id -u)
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+HELPER="${TODESK_HELPER:-/opt/todesk/bin/ToDesk_Session}"
+LOCAL_PORT="${TODESK_LOCAL_PORT:-35600}"
+
+# 5.2.5 起 ToDesk_Session 会校验当前登录会话（logind），XDG_SESSION_ID 必须是
+# 真实的活动会话 ID；不能写死（重启/重新登录后会话 ID 会变）。
+detect_session_id() {
+  local sid
+  sid=$(loginctl show-user "$USER_NAME" -p Display --value 2>/dev/null || true)
+  if [[ -z $sid || $sid == "-" ]]; then
+    sid=$(loginctl list-sessions --no-legend 2>/dev/null \
+      | awk -v u="$USER_NAME" '$3 == u { print $1; exit }')
+  fi
+  printf '%s' "${sid:-1}"
+}
+
+SESSION_ID=$(detect_session_id)
+SEAT=$(loginctl show-session "$SESSION_ID" -p Seat --value 2>/dev/null || true)
+[[ -n $SEAT && $SEAT != "-" ]] || SEAT=seat0
+
+ENVV=(
+  HOME="$HOME"
+  USER="$USER_NAME"
+  LOGNAME="$USER_NAME"
+  XDG_SESSION_ID="$SESSION_ID"
+  XDG_SEAT="$SEAT"
+  XDG_SESSION_TYPE=wayland
+  XDG_RUNTIME_DIR="$RUNTIME_DIR"
+  WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+  DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${RUNTIME_DIR}/bus}"
+  XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-GNOME}"
+  XDG_SESSION_CLASS=user
+  XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-gnome}"
+  DESKTOP_SESSION="${DESKTOP_SESSION:-gnome}"
+  GDMSESSION="${GDMSESSION:-gnome}"
+  PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin"
+  LANG="${LANG:-en_US.UTF-8}"
+)
+
+COOLDOWN=4
+last=0
+
+while IFS= read -r line; do
+    [[ $line == *"pam_unix(runuser:session): session opened for user ${USER_NAME}"* ]] || continue
+
+    # 已有 ToDesk_Session 的会话连接时不要重复启动
+    if ss -tnp 2>/dev/null | grep -q 'ToDesk_Session'; then
+        continue
+    fi
+
+    now=$(date +%s)
+    if (( now - last < COOLDOWN )); then
+        continue
+    fi
+    last=$now
+
+    echo "$(date '+%F %T') launching ToDesk_Session helper for pending session" >&2
+    env "${ENVV[@]}" "$HELPER" \
+        --localPort="$LOCAL_PORT" --isVideoSession=true >/dev/null 2>&1 &
+done < <(journalctl -u todeskd.service -f -n0 --no-pager 2>/dev/null)

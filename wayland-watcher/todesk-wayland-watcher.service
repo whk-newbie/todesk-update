@@ -1,0 +1,13 @@
+[Unit]
+Description=ToDesk Wayland incoming helper watcher
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/todesk-wayland-watcher
+Restart=always
+RestartSec=3
+KillMode=process
+
+[Install]
+WantedBy=default.target
