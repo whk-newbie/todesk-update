@@ -1,5 +1,7 @@
 # todesk-update
 
+[中文](README.md) | [English](README.en.md)
+
 在 Arch/Manjaro 上用官方 ToDesk `.deb` 重新打包并更新 `todesk-bin` 的小工具。
 
 ## 为什么需要它
